@@ -1,0 +1,140 @@
+---
+title: "Projet"
+output: html_document
+date: "2026-12-16"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+```{r Ouvrir Les donnée}
+
+
+data <- read.csv("maladies-cardio-neuro-vasculaires-taux-standardises-epci.csv")
+
+head(data)
+
+
+```
+
+
+Tableau avec seulement les incidences et seulement les mortalités + Prévalence
+```{r valeurs de base}
+
+
+df_incidence <- subset(data, Indicateur == "Incidence pour 100 000 habitants : Moyenne 2021-2023")
+df_mortalite <- subset(data, Indicateur == "Mortalité pour 100 000 habitants : Moyenne 2020-2022")
+df_prevalence <- subset(data, Indicateur == "Prévalence % de la population adulte : année 2022")
+
+```
+
+
+
+
+Graphique de la répartission des EPCI
+```{r Statistique descriptive de base répartission des EPCI}
+attach(data)
+
+epci_uniques <- unique(data[, c("Région", "EPCI.2024")])
+par(mar = c(5, 12, 4, 2))
+
+barplot(table(epci_uniques$Région),las = 1,cex.names = 0.7,horiz = TRUE,)
+
+
+
+```
+```{r résumé des taux   }
+resume_inc <- aggregate(Taux.standardisé ~ Pathologie, data = df_incidence, FUN = summary)
+resume_mort <- aggregate(Taux.standardisé ~ Pathologie, data = df_mortalite, FUN = summary)
+resume_prev <- aggregate(Taux.standardisé ~ Pathologie, data = df_prevalence, FUN = summary)
+resume_inc <- do.call(data.frame, resume_inc)
+View(resume_inc)
+resume_mort <- do.call(data.frame, resume_mort)
+View(resume_mort)
+resume_prev <- do.call(data.frame, resume_prev)
+View(resume_prev)
+
+
+```
+Résumé des taux par Pathologie et indicateur
+
+```{r incidence par région : insuffisance cardiaque}
+ic1 <- subset(df_incidence, Pathologie == "Insuffisance cardiaque")
+ic2 <- subset(df_incidence, Pathologie == "Cardiopathies ischémiques")
+ic3 <- subset(df_incidence, Pathologie == "Accidents vasculaires cérébraux")
+
+ordre1 <- reorder(ic1$Région, ic1$Taux.standardisé, FUN = median, na.rm = TRUE)
+ordre2 <- reorder(ic2$Région, ic2$Taux.standardisé, FUN = median, na.rm = TRUE)
+ordre3 <- reorder(ic3$Région, ic3$Taux.standardisé, FUN = median, na.rm = TRUE)
+
+par( mar = c(4, 11, 2.5, 1))
+boxplot(ic1$Taux.standardisé ~ ordre1,
+        horizontal = TRUE,
+        las = 1,
+        whisklty = 1,
+        cex.axis = 0.7,
+        main = "Incidence par région : insuffisance cardiaque",
+        xlab = "Taux standardisé (pour 100 000 habitants)",
+        ylab = "")
+abline(v = median(ic1$Taux.standardisé, na.rm = TRUE), col = "red", lty = 2)
+
+boxplot(ic2$Taux.standardisé ~ ordre2,
+        horizontal = TRUE,
+        las = 1,
+        whisklty = 1,
+        cex.axis = 0.7,
+        main = "Incidence par région : Cardiopathies ischémiques ",
+        xlab = "Taux standardisé (pour 100 000 habitants)",
+        ylab = "")
+abline(v = median(ic1$Taux.standardisé, na.rm = TRUE), col = "red", lty = 2)
+
+boxplot(ic3$Taux.standardisé ~ ordre3,
+        horizontal = TRUE,
+        las = 1,
+        whisklty = 1,
+        cex.axis = 0.7,
+        main = "Incidence par région : Accidents vasculaires cérébraux",
+        xlab = "Taux standardisé (pour 100 000 habitants)",
+        ylab = "")
+abline(v = median(ic3$Taux.standardisé, na.rm = TRUE), col = "red", lty = 2)
+
+
+
+
+
+```
+
+
+```{r boxplots-mortalite, fig.width=9, fig.height=6}
+par(mar = c(4.5, 12, 3, 2))
+
+for (patho in na.omit(unique(df_mortalite$Pathologie))) {
+  sous_df <- subset(df_mortalite, Pathologie == patho & !is.na(Taux.standardisé))
+  ordre <- reorder(sous_df$Région, sous_df$Taux.standardisé, FUN = median)
+
+  boxplot(sous_df$Taux.standardisé ~ ordre,
+          horizontal = TRUE,
+          las = 1,
+          cex.axis = 0.8,
+          col = "#F4A582",
+          border = "#2C3E50",
+          whisklty = 1,
+          outpch = 16,
+          outcex = 0.6,
+          outcol = "#2C3E50",
+          main = paste("Mortalité par région :", patho),
+          xlab = "Taux standardisé (pour 100 000 habitants)",
+          ylab = "")
+
+  abline(v = median(sous_df$Taux.standardisé),
+         col = "#B2182B", lty = 2, lwd = 1.5)
+}
+
+par(mar = c(5, 4, 4, 2) + 0.1)
+```
+
+
+```
+
