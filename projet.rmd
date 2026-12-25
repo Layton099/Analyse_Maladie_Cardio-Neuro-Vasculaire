@@ -61,16 +61,16 @@ View(resume_prev)
 Résumé des taux par Pathologie et indicateur
 
 ```{r incidence par région : insuffisance cardiaque}
-ic1 <- subset(df_incidence, Pathologie == "Insuffisance cardiaque")
-ic2 <- subset(df_incidence, Pathologie == "Cardiopathies ischémiques")
-ic3 <- subset(df_incidence, Pathologie == "Accidents vasculaires cérébraux")
+ic <- subset(df_incidence, Pathologie == "Insuffisance cardiaque")
+ci <- subset(df_incidence, Pathologie == "Cardiopathies ischémiques")
+avc <- subset(df_incidence, Pathologie == "Accidents vasculaires cérébraux")
 
-ordre1 <- reorder(ic1$Région, ic1$Taux.standardisé, FUN = median, na.rm = TRUE)
-ordre2 <- reorder(ic2$Région, ic2$Taux.standardisé, FUN = median, na.rm = TRUE)
-ordre3 <- reorder(ic3$Région, ic3$Taux.standardisé, FUN = median, na.rm = TRUE)
+ordre1 <- reorder(ic$Région, ic$Taux.standardisé, FUN = median, na.rm = TRUE)
+ordre2 <- reorder(ci$Région, ci$Taux.standardisé, FUN = median, na.rm = TRUE)
+ordre3 <- reorder(avc$Région, avc$Taux.standardisé, FUN = median, na.rm = TRUE)
 
 par( mar = c(4, 11, 2.5, 1))
-boxplot(ic1$Taux.standardisé ~ ordre1,
+boxplot(ic$Taux.standardisé ~ ordre1,
         horizontal = TRUE,
         las = 1,
         whisklty = 1,
@@ -78,9 +78,9 @@ boxplot(ic1$Taux.standardisé ~ ordre1,
         main = "Incidence par région : insuffisance cardiaque",
         xlab = "Taux standardisé (pour 100 000 habitants)",
         ylab = "")
-abline(v = median(ic1$Taux.standardisé, na.rm = TRUE), col = "red", lty = 2)
+abline(v = median(ic$Taux.standardisé, na.rm = TRUE), col = "red", lty = 2)
 
-boxplot(ic2$Taux.standardisé ~ ordre2,
+boxplot(ci$Taux.standardisé ~ ordre2,
         horizontal = TRUE,
         las = 1,
         whisklty = 1,
@@ -88,9 +88,9 @@ boxplot(ic2$Taux.standardisé ~ ordre2,
         main = "Incidence par région : Cardiopathies ischémiques ",
         xlab = "Taux standardisé (pour 100 000 habitants)",
         ylab = "")
-abline(v = median(ic1$Taux.standardisé, na.rm = TRUE), col = "red", lty = 2)
+abline(v = median(ci$Taux.standardisé, na.rm = TRUE), col = "red", lty = 2)
 
-boxplot(ic3$Taux.standardisé ~ ordre3,
+boxplot(avc$Taux.standardisé ~ ordre3,
         horizontal = TRUE,
         las = 1,
         whisklty = 1,
@@ -98,7 +98,7 @@ boxplot(ic3$Taux.standardisé ~ ordre3,
         main = "Incidence par région : Accidents vasculaires cérébraux",
         xlab = "Taux standardisé (pour 100 000 habitants)",
         ylab = "")
-abline(v = median(ic3$Taux.standardisé, na.rm = TRUE), col = "red", lty = 2)
+abline(v = median(avc$Taux.standardisé, na.rm = TRUE), col = "red", lty = 2)
 
 
 
@@ -133,6 +133,111 @@ for (patho in na.omit(unique(df_mortalite$Pathologie))) {
 }
 
 par(mar = c(5, 4, 4, 2) + 0.1)
+```
+
+Première problématique : Disparité géographique de l'incidence — y a-t-il une différence d'incidence selon la région, et cette variabilité est-elle surtout inter-région ou intra-région ?
+
+```{r Récap statistique }
+
+library(knitr)
+
+pathos <- unique(df_incidence$Pathologie)
+stats <- c("Min", "1st Qu.", "Median", "Mean", "3rd Qu.", "Max")
+recap.table <- matrix(0, length(pathos), length(stats))
+for (i in 1:length(pathos)) {
+  vals <- df_incidence$Taux.standardisé[df_incidence$Pathologie == pathos[i] & !is.na(df_incidence$Taux.standardisé)]
+  recap.table[i, ] <- summary(vals)
+  
+}
+
+colnames(recap.table) <- stats
+rownames(recap.table) <- pathos
+
+kable(round(recap.table, 2),
+      caption = "Tableau récapitulatif des taux d'incidence par pathologie")
+
+```
+
+```{r Vérification de la normalité de toute les régions}
+
+library(ggpubr)
+model <- lm(Taux.standardisé ~ Région, data = ic)
+ggqqplot(residuals(model))
+p0 <- shapiro.test(residuals(model))$p.value
+
+ic$Taux_log <- log(ic$Taux.standardisé)
+model_log <- lm(Taux_log ~ Région, data = ic)
+
+ggqqplot(residuals(model_log))
+
+p0_log <- shapiro.test(residuals(model_log))$p.value
+
+
+```
+Les résidus `r ifelse(p0 < 0.05, "ne sont pas distribués normalement", "sont distribués normalement")` (test de Shapiro-Wilk, p-value = `r p0`).
+
+```{r Vérification de la normalité région par région}
+
+library(knitr)
+
+regions <- sort(unique(ic$Région))
+p_reg <- numeric(length(regions))
+n_reg <- numeric(length(regions))
+
+for (i in 1:length(regions)) {
+  vals <- ic$Taux.standardisé[ic$Région == regions[i]]
+  n_reg[i] <- length(vals)
+
+  if (n_reg[i] >= 3 & n_reg[i] <= 5000) {
+    p_reg[i] <- shapiro.test(vals)$p.value
+  } else {
+    p_reg[i] <- NA
+  }
+}
+
+tab_shapiro <- data.frame(
+  Région = regions,
+  Effectif = n_reg,
+  p_value = ifelse(is.na(p_reg), NA, formatC(p_reg, format = "e", digits = 2)),
+  Normale = ifelse(is.na(p_reg), "Effectif insuffisant",
+                   ifelse(p_reg > 0.05, "Oui", "Non"))
+)
+kable(tab_shapiro, caption = "Normalité du taux d'incidence par région (Shapiro-Wilk)")
+
+```
+ON remarque en fin de compte que 16 des 17 régions on une répartition normal, on va finalement concidéré que la répartition est normal
+
+
+```{r Homogénéité}
+plot(model, 1)
+
+
+```
+```{r ANOVA}
+
+res.aov <- aov(Taux.standardisé ~ Région, data = ic)
+summary(res.aov)
+
+library(sjstats)
+effectsize::eta_squared(res.aov)
+
+Tuk <- TukeyHSD(x = res.aov, conf.level = 0.95)
+Tuk
+plot(Tuk, las = 1, col = "blue")
+
+
+
+tuk_tab <- Tuk$Région
+nb_sig <- sum(tuk_tab[, 4] < 0.05)
+cat(nb_sig, "paires significatives sur", nrow(tuk_tab), "\n")
+
+tuk_sig <- tuk_tab[tuk_tab[, 4] < 0.05, ]
+tuk_ordre <- tuk_sig[order(abs(tuk_sig[, 1]), decreasing = TRUE), ]
+knitr::kable(head(tuk_ordre, 10), digits = 4,
+             caption = "Les 10 plus grands écarts significatifs entre régions (Tukey)")
+
+kruskal.test(Taux.standardisé ~ Région, data = ic)
+
 ```
 
 
